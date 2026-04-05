@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CampusAI 🎓</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{margin:0;font-family:Arial;background:#eef2f7}
+header{background:#1e293b;color:white;padding:15px;display:flex;justify-content:space-between;align-items:center}
+header span{font-size:24px;cursor:pointer}
+
+.sidebar{
+position:fixed;top:0;left:0;width:260px;height:100%;
+background:#1e293b;color:white;padding:20px;
+transform:translateX(-100%);
+transition:.3s;overflow:auto;z-index:1000;
+}
+.sidebar.show{transform:translateX(0)}
+
+.chat-wrap{max-width:900px;margin:20px auto;position:relative}
+.chat-box{background:white;height:60vh;overflow:auto;padding:15px;border-radius:10px}
+
+.controls{display:flex;margin-top:10px;gap:10px;position:relative}
+input,select,button,textarea{padding:10px;border-radius:6px;border:1px solid #ccc;width:100%}
+button{background:#4f46e5;color:white;border:none;cursor:pointer}
+
+.suggest{
+position:absolute;top:45px;left:0;width:100%;
+background:white;border:1px solid #ccc;border-radius:6px;
+max-height:150px;overflow:auto;z-index:10;
+}
+.suggest div{padding:8px;cursor:pointer}
+.suggest div:hover{background:#eee}
+
+.card{
+background:white;padding:15px;margin:10px 0;
+border-radius:10px;
+box-shadow:0 2px 5px rgba(0,0,0,0.1)
+}
+
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{border:1px solid #ccc;padding:8px;text-align:center}
+
+.faculty-ui{display:none;padding:20px}
+.faculty-actions{display:flex;gap:10px;margin-bottom:20px}
+.faculty-actions .card{flex:1;text-align:center;cursor:pointer;background:#eef2ff}
+</style>
+</head>
+
+<body>
+
+<header>
+<span onclick="toggleMenu()">☰</span>
+<h3>CampusAI 🎓</h3>
+</header>
+
+<div class="sidebar" id="menu">
+<button onclick="toggleMenu()">❌ Close</button>
+<button onclick="newChat()">🆕 New Chat</button>
+<button onclick="clearChat()">🧹 Clear Chat</button>
+
+<hr>
+<b>History</b>
+<div id="historyBox"></div>
+
+<hr>
+<b>Compare Colleges</b>
+<select id="compare1"><option value="" disabled selected>Select College</option></select>
+<select id="compare2"><option value="" disabled selected>Select College</option></select>
+<button onclick="compare()">Compare</button>
+
+<hr>
+<b>Filter College</b>
+<input id="minFee" placeholder="Min Fees">
+<input id="maxFee" placeholder="Max Fees">
+<select id="hostelFilter">
+<option value="">Hostel</option>
+<option>Yes</option>
+<option>No</option>
+<option>Limited</option>
+</select>
+<button onclick="filterCollege()">Apply Filter</button>
+
+<hr>
+<b>Fees by Course & Colleges</b>
+<input id="courseInput" placeholder="Enter Course Name">
+<button onclick="findByCourse()">Find</button>
+
+<hr>
+<button onclick="enterFacultyMode()">🎓 Faculty Mode</button>
+</div>
+
+<div class="chat-wrap" id="studentUI">
+<div class="chat-box" id="chat"></div>
+
+<div class="controls">
+<input id="input" onkeyup="autoSuggest()" placeholder="Search college">
+<div id="suggestBox" class="suggest"></div>
+<button onclick="send()">Ask</button>
+</div>
+</div>
+
+<div class="faculty-ui" id="facultyUI">
+<h2>Faculty Dashboard</h2>
+
+<div class="faculty-actions">
+<div class="card" onclick="showAssignment()">Assignment</div>
+<div class="card" onclick="showAttendance()">Attendance</div>
+<div class="card" onclick="showAnnouncement()">Announcement</div>
+</div>
+
+<div id="facultyForm"></div>
+<div id="facultyOutputAssignment"></div>
+<div id="facultyOutputAttendance"></div>
+<div id="facultyOutputAnnouncement"></div>
+
+<button onclick="exitFacultyMode()">Back</button>
+</div>
+
+<script>
+const chat=document.getElementById("chat");
+const input=document.getElementById("input");
+const suggestBox=document.getElementById("suggestBox");
+const historyBox=document.getElementById("historyBox");
+const compare1=document.getElementById("compare1");
+const compare2=document.getElementById("compare2");
+const studentUI=document.getElementById("studentUI");
+const facultyUI=document.getElementById("facultyUI");
+const menu=document.getElementById("menu");
+
+const facultyForm=document.getElementById("facultyForm");
+const facultyOutputAssignment=document.getElementById("facultyOutputAssignment");
+const facultyOutputAttendance=document.getElementById("facultyOutputAttendance");
+const facultyOutputAnnouncement=document.getElementById("facultyOutputAnnouncement");
+
+let history=[];
+
+const colleges=[
+{name:"Amity University Noida",fees:300000,location:"Noida",rating:4.5,hostel:"Yes",website:"https://amity.edu",courses:["BTech","MBA","BBA","BA"]},
+{name:"Delhi University",fees:100000,location:"Delhi",rating:4.7,hostel:"Limited",website:"http://du.ac.in",courses:["BA","BCom","BSc"]},
+{name:"Jamia Millia Islamia",fees:90000,location:"Delhi",rating:4.6,hostel:"Yes",website:"https://jmi.ac.in",courses:["BTech","BA","BCom"]},
+{name:"Banaras Hindu University",fees:80000,location:"Varanasi",rating:4.7,hostel:"Yes",website:"https://bhu.ac.in",courses:["BTech","BSc","BA"]},
+{name:"SRM Institute",fees:250000,location:"Chennai",rating:4.4,hostel:"Yes",website:"https://srmist.edu.in",courses:["BTech","MBA","MTech"]},
+{name:"VIT Vellore",fees:350000,location:"Vellore",rating:4.6,hostel:"Yes",website:"https://vit.ac.in",courses:["BTech","MTech","MBA"]},
+{name:"Manipal Institute",fees:300000,location:"Karnataka",rating:4.5,hostel:"Yes",website:"https://manipal.edu",courses:["BTech","MBA","MBBS"]},
+{name:"LPU",fees:200000,location:"Punjab",rating:4.2,hostel:"Yes",website:"https://lpu.in",courses:["BTech","BBA","MBA","BCA"]},
+{name:"Chandigarh University",fees:180000,location:"Punjab",rating:4.3,hostel:"Yes",website:"https://cuchd.in",courses:["BTech","MBA","BBA","BCA"]},
+{name:"Sharda University",fees:200000,location:"Noida",rating:4.1,hostel:"Yes",website:"https://sharda.ac.in",courses:["BTech","MBBS","BBA"]},
+{name:"Galgotias University",fees:170000,location:"Noida",rating:4.0,hostel:"Yes",website:"https://galgotiasuniversity.edu.in",courses:["BTech","BBA","BCA"]},
+{name:"Bennett University",fees:300000,location:"Noida",rating:4.3,hostel:"Yes",website:"https://bennett.edu.in",courses:["BTech","MBA","BA"]},
+{name:"Ashoka University",fees:400000,location:"Sonipat",rating:4.8,hostel:"Yes",website:"https://ashoka.edu.in",courses:["BA","BSc"]},
+{name:"Jindal University",fees:400000,location:"Sonipat",rating:4.6,hostel:"Yes",website:"https://jgu.edu.in",courses:["BA","BBA","LLB"]},
+{name:"Christ University",fees:200000,location:"Bangalore",rating:4.4,hostel:"Yes",website:"https://christuniversity.in",courses:["BBA","BA","BCom"]},
+{name:"Symbiosis",fees:250000,location:"Pune",rating:4.5,hostel:"Yes",website:"https://siu.edu.in",courses:["MBA","BBA","LLB"]},
+{name:"IP University",fees:100000,location:"Delhi",rating:4.1,hostel:"No",website:"https://ipu.ac.in",courses:["BTech","MBA","BBA"]},
+{name:"Noida International University",fees:150000,location:"Noida",rating:3.9,hostel:"Yes",website:"https://niu.edu.in",courses:["BTech","MBBS","BBA"]},
+{name:"KR Mangalam",fees:200000,location:"Gurgaon",rating:4.2,hostel:"Yes",website:"https://krmangalam.edu.in",courses:["BTech","BBA","LLB","BCA"]},
+{name:"AMU",fees:90000,location:"Aligarh",rating:4.5,hostel:"Yes",website:"https://amu.ac.in",courses:["BTech","MBBS","BA","BSc"]}
+];
+
+// populate compare dropdowns
+colleges.forEach(c=>{
+compare1.innerHTML+=`<option value="${c.name}">${c.name}</option>`;
+compare2.innerHTML+=`<option value="${c.name}">${c.name}</option>`;
+});
+
+// Chat functions
+function addToChat(html){chat.innerHTML+=html; chat.scrollTop=chat.scrollHeight; history.push(html); updateHistory();}
+function updateHistory(){historyBox.innerHTML="";history.forEach((h,i)=>{let div=document.createElement("div"); div.className="history-item"; div.innerText="View "+(i+1); div.onclick=()=>chat.innerHTML+=h; historyBox.appendChild(div);});}
+function newChat(){chat.innerHTML="";}
+function clearChat(){chat.innerHTML="";history=[];updateHistory();}
+function toggleMenu(){menu.classList.toggle("show");}
+function autoSuggest(){let val=input.value.toLowerCase();suggestBox.innerHTML="";if(!val) return; colleges.filter(c=>c.name.toLowerCase().includes(val)).forEach(c=>{let d=document.createElement("div");d.innerText=c.name; d.onclick=()=>{input.value=c.name;suggestBox.innerHTML=""};suggestBox.appendChild(d);});}
+
+// Search
+function send(){
+let val=input.value.toLowerCase();
+let res=colleges.filter(c=>c.name.toLowerCase().includes(val));
+if(res.length===0){addToChat("<div class='card'>No result found</div>"); input.value=""; return;}
+res.forEach(c=>{addToChat(`<div class='card'><h3>${c.name}</h3>📍 Location: ${c.location}<br>💰 Fees: ₹${c.fees}<br>⭐ Rating: ${c.rating}<br>🏠 Hostel: ${c.hostel}<br>📚 Courses: ${c.courses.join(", ")}<br>🌐 Website: <a href="${c.website}" target="_blank">${c.website}</a></div>`);});
+input.value="";
+}
+
+// Compare
+function compare(){let a=colleges.find(c=>c.name===compare1.value);let b=colleges.find(c=>c.name===compare2.value);
+addToChat(`<div class='card'><h3>📊 College Comparison</h3><table><tr><th>Feature</th><th>${a.name}</th><th>${b.name}</th></tr><tr><td>Location</td><td>${a.location}</td><td>${b.location}</td></tr><tr><td>Fees</td><td>₹${a.fees}</td><td>₹${b.fees}</td></tr><tr><td>Rating</td><td>${a.rating}</td><td>${b.rating}</td></tr><tr><td>Hostel</td><td>${a.hostel}</td><td>${b.hostel}</td></tr><tr><td>Courses</td><td>${a.courses.join(", ")}</td><td>${b.courses.join(", ")}</td></tr><tr><td>Website</td><td><a href="${a.website}" target="_blank">Visit</a></td><td><a href="${b.website}" target="_blank">Visit</a></td></tr></table></div>`);}
+
+// Filter
+function filterCollege(){let min=document.getElementById("minFee").value||0;let max=document.getElementById("maxFee").value||9999999;let hostel=document.getElementById("hostelFilter").value;
+let res=colleges.filter(c=>c.fees>=min && c.fees<=max && (hostel==="" || c.hostel===hostel));
+if(res.length===0){addToChat("<div class='card'>No match</div>");return;}
+res.forEach(c=>{addToChat(`<div class='card'>${c.name} - ₹${c.fees} - ${c.hostel}</div>`);});}
+
+// Fees by Course
+function findByCourse(){
+let courseVal=document.getElementById("courseInput").value.trim().toLowerCase();
+if(!courseVal){alert("Please enter course name"); return;}
+let found=false;
+colleges.forEach(c=>{
+    if(c.courses.map(x=>x.toLowerCase()).includes(courseVal)){
+        addToChat(`<div class='card'><b>${c.name}</b><br>Course: ${courseVal}<br>Fees: ₹${c.fees}<br>🏠 Hostel: ${c.hostel}<br>📍 Location: ${c.location}<br>🌐 Website: <a href="${c.website}" target="_blank">${c.website}</a></div>`);
+        found=true;
+    }
+});
+if(!found){addToChat("<div class='card'>No college offers this course</div>");}
+}
+
+// Faculty
+function enterFacultyMode(){studentUI.style.display="none";facultyUI.style.display="block";}
+function exitFacultyMode(){studentUI.style.display="block";facultyUI.style.display="none";}
+function showAssignment(){facultyForm.innerHTML=`Title<input id="aTitle"><br>Assignment<textarea id="aDesc"></textarea><br>Deadline<input type="date" id="aDeadline"><br><button onclick="saveAssignment()">Save</button>`;}
+function saveAssignment(){const t=facultyForm.querySelector("#aTitle").value;const d=facultyForm.querySelector("#aDeadline").value;const desc=facultyForm.querySelector("#aDesc").value;facultyOutputAssignment.innerHTML=`<div class='card'><b>${t}</b><br>${desc}<br>Deadline: ${d}</div>`;}
+function showAttendance(){facultyForm.innerHTML=`Name<input id="sName"><br><select id="sStatus"><option>Present</option><option>Absent</option></select><br><button onclick="saveAttendance()">Save</button>`;}
+function saveAttendance(){const n=facultyForm.querySelector("#sName").value;const s=facultyForm.querySelector("#sStatus").value;facultyOutputAttendance.innerHTML=`<div class='card'>${n} - ${s}</div>`;}
+function showAnnouncement(){facultyForm.innerHTML=`Text<textarea id="ann"></textarea><br><button onclick="saveAnnouncement()">Save</button>`;}
+function saveAnnouncement(){const txt=facultyForm.querySelector("#ann").value;facultyOutputAnnouncement.innerHTML=`<div class='card'>${txt}</div>`;}
+</script>
+
+</body>
+</html>
